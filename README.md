@@ -2,6 +2,8 @@
 
 A terminal app that sends your question to three LLMs in parallel (OpenAI, Gemini, Claude), then has a fourth model (Claude Opus 4.8) rank all three answers and synthesize a refined final answer — not just pick one.
 
+![ai-eval-cli screenshot](docs/screenshot.png)
+
 ## How it works
 
 1. You type a question in the terminal UI.
