@@ -1,0 +1,67 @@
+import { generateText, Output } from "ai";
+import { z } from "zod";
+import { judgeModel } from "./models.js";
+import type { CandidateAnswer } from "./types.js";
+
+const RankingSchema = z.object({
+	rank: z.number(),
+	llm_id: z.string(),
+	reason_for_ranking: z.string(),
+});
+
+const OutputSchema = z.object({
+	final_answer: z.string(),
+	rankings: z.array(RankingSchema),
+});
+
+export type Verdict = z.infer<typeof OutputSchema>;
+
+export async function judge(
+	question: string,
+	answers: CandidateAnswer[],
+): Promise<Verdict> {
+	const usable = answers.filter(
+		(a): a is CandidateAnswer & { answer: string } => !!a.answer,
+	);
+
+	if (usable.length === 0) {
+		throw new Error("No candidate produced an answer to judge.");
+	}
+	if (usable.length === 1) {
+		return {
+			final_answer: usable[0].answer,
+			rankings: [
+				{
+					rank: 1,
+					llm_id: usable[0].name,
+					reason_for_ranking: "Only one candidate returned a valid answer.",
+				},
+			],
+		};
+	}
+
+	const candidateBlock = usable
+		.map((a) => `### ${a.name}\n${a.answer}`)
+		.join("\n\n");
+
+	const prompt = `You are judging answers from ${usable.length} AI models to the same question.
+
+Question: ${question}
+
+${candidateBlock}
+
+Do two things:
+1. Rank all ${usable.length} answers from best (rank 1) to worst, evaluating for accuracy, clarity, and helpfulness. Give a brief reason for each ranking, referencing the candidate by its name (llm_id).
+2. Write a final_answer that is your own refined response to the question — synthesized after comparing all candidate answers, keeping their strongest parts and correcting any weaknesses. Do not simply copy one candidate's answer verbatim; produce the best possible answer informed by all of them.
+3. You should just output the refined answer. Do not add any extra test to the response and do not ask any follow up questions.
+`;
+
+	const { output } = await generateText({
+		model: judgeModel,
+		prompt,
+		maxOutputTokens: 1024,
+		output: Output.object({ schema: OutputSchema }),
+	});
+
+	return output;
+}
